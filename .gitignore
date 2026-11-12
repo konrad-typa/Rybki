@@ -449,3 +449,15 @@ out/build/
 *.dll
 *.lib
 *.exp
+
+# Visual Studio
+*.vcxproj.user
+.vs/
+
+# Build artifacts
+**/x64/
+**/Debug/
+**/Release/
+
+# GLFW build files
+Rybki/dependencies/glfw/build/
