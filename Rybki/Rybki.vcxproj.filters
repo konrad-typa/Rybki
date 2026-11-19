@@ -9,5 +9,25 @@
     <CudaCompile Include="src\main.cu">
       <Filter>src</Filter>
     </CudaCompile>
+    <CudaCompile Include="src\render.cu">
+      <Filter>src</Filter>
+    </CudaCompile>
+    <CudaCompile Include="src\boids.cu">
+      <Filter>src</Filter>
+    </CudaCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="dependencies\glad\src\gl.c" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="src\boids.cuh">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\params.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\render.cuh">
+      <Filter>src</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

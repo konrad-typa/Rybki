@@ -1,0 +1,16 @@
+Project: Shoal of Fish animation
+
+Goal
+Visualize 2D simulation of a large shoal of fish.
+
+Details
+Input Random set of fish placed in 2d space (at least 10k)
+Output Graphics displayed in a window, user may stop movement (at least 30fps)
+For the details of a shoal modeling visit: http://www.red3d.com/cwr/boids/. Single
+subject should be shown by an arrow and has to move according to the modeled
+behavior. Visualization in a g
+
+Uwagi
+- Musi być możliwość modyfikacji parametrów wpływających na zachowanie rybek podczas działania programu (czyli bez konieczności ponownego uruchamiania programu).
+- Liczba rybek jest ustalana podczas uruchomienia programu i potem jest niezmienna.
+- Aby uzyskać bonus za kilka rodzajów rybek muszą się one różnić zachowaniem, co oznacza możliwość odmiennego ustawiania parametrów dla każdego rodzaju rybek. Ponadto np. przy grupowaniu należy uwzględniać jedynie rybki tego samego rodzaju

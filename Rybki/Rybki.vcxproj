@@ -14,7 +14,14 @@
     <ClCompile Include="dependencies\glad\src\gl.c" />
   </ItemGroup>
   <ItemGroup>
+    <CudaCompile Include="src\boids.cu" />
     <CudaCompile Include="src\main.cu" />
+    <CudaCompile Include="src\render.cu" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="src\boids.cuh" />
+    <ClInclude Include="src\params.h" />
+    <ClInclude Include="src\render.cuh" />
   </ItemGroup>
   <PropertyGroup Label="Globals">
     <ProjectGuid>{BEB3A29C-0612-ACFE-22D5-BDEF0FE588A5}</ProjectGuid>
