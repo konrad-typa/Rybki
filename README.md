@@ -1,5 +1,5 @@
 # Zadanie 1.4 - Rybki
----
+
 ## 1. Cel i założenia funkcjonalne
 Wizualizacja ławicy ryb 2d opierając się na klasycznym modelu Boids Craiga Reynoldsa.
 #### Założenia:
