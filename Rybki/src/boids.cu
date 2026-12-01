@@ -1,4 +1,4 @@
- #include "boids.cuh"
+#include "boids.cuh"
 #include <cuda_runtime.h>
 #include <curand_kernel.h>
 #include <device_launch_parameters.h>
