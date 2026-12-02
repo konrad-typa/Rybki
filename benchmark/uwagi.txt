@@ -1,0 +1,1 @@
+w przypadku siatki: przy dużej liczbie ryb (300, 500k) spadek fps o ~50% gdy dużo ryb było obok siebie
