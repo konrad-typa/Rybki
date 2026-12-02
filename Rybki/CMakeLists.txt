@@ -52,6 +52,12 @@ add_executable(rybki
     include/render.cuh
 )
 
+source_group("Header Files" FILES
+    include/params.h
+    include/boids.cuh
+    include/render.cuh
+)
+
 target_include_directories(rybki PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/include
     ${CMAKE_CURRENT_SOURCE_DIR}/dependencies/glad/include
