@@ -1,21 +1,25 @@
 #pragma once
 #include <glad/gl.h>
-#include "params.h"
+
+struct cudaGraphicsResource;
 
 struct RenderState {
-    GLuint vao;
-    GLuint vbo;
-    GLuint shader_program;
+    GLuint vao = 0;
+    GLuint vbo = 0;
+    GLuint shader_program = 0;
+    cudaGraphicsResource* cuda_vbo_res = nullptr;
+    bool vbo_mapped = false;
+    int num_boids = 0;
 };
 
-// Tworzy VAO/VBO, kompiluje shadery, rejestruje VBO w CUDA
+// tworzy VAO/VBO, kompiluje shadery, rejestruje VBO w CUDA
 bool render_init(RenderState& rs, int N);
 
-// Mapuje VBO do CUDA — zwraca wskaźnik do zapisu przez kernel
+// mapuje VBO do CUDA — zwraca wskaźnik do zapisu przez kernel
 float* render_map_vbo(RenderState& rs);
 void render_unmap_vbo(RenderState& rs);
 
-// Rysuje wszystkie ryby
+// rysuje wszystkie ryby
 void render_draw(const RenderState& rs, int window_w, int window_h);
 
 void render_cleanup(RenderState& rs);

@@ -50,12 +50,14 @@ add_executable(rybki
     include/params.h
     include/boids.cuh
     include/render.cuh
+    include/cuda_utils.cuh
 )
 
 source_group("Header Files" FILES
     include/params.h
     include/boids.cuh
     include/render.cuh
+    include/cuda_utils.cuh
 )
 
 target_include_directories(rybki PRIVATE

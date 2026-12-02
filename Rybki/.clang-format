@@ -9,3 +9,4 @@ AllowShortLoopsOnASingleLine: false
 IncludeBlocks: Preserve
 PointerAlignment: Left
 InsertNewlineAtEOF: true
+SortIncludes: Never

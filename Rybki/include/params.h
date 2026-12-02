@@ -1,12 +1,12 @@
 #pragma once
 
-// Wymiary okna
+// wymiary okna
 static constexpr int WINDOW_W = 1280;
 static constexpr int WINDOW_H = 720;
 
 static constexpr int MAX_SPECIES = 4;
 
-// Parametry boida — jeden zestaw per gatunek
+// parametry boida — jeden zestaw per gatunek
 struct BoidParams {
     float perception_radius;
     float sep_weight;
