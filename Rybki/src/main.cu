@@ -1,12 +1,12 @@
+#include "params.h"
+#include "boids.cuh"
+#include "render.cuh"
+
 #include <glad/gl.h>
 #include <GLFW/glfw3.h>
 #include <cuda_runtime.h>
 #include <stdio.h>
 #include <stdlib.h>
-
-#include "params.h"
-#include "boids.cuh"
-#include "render.cuh"
 
 // ---- Stan globalny ----
 static int g_N = 10000;

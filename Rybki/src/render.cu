@@ -1,5 +1,10 @@
 #include "render.cuh"
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
 #include <cuda_gl_interop.h>
 #include <stdio.h>
 #include <string.h>
@@ -36,3 +41,24 @@ void main() {
 }
 )glsl";
 
+bool render_init(RenderState& rs, int N) {
+    return 1;
+}
+
+// Mapuje VBO do CUDA — zwraca wskaźnik do zapisu przez kernel
+
+float* render_map_vbo(RenderState& rs) {
+    return nullptr;
+}
+void render_unmap_vbo(RenderState& rs) {
+    return;
+}
+
+// Rysuje wszystkie ryby
+void render_draw(const RenderState& rs, int window_w, int window_h) {
+    return;
+}
+
+void render_cleanup(RenderState& rs) {
+    return;
+}
