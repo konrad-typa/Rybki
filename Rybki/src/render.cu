@@ -10,7 +10,7 @@
 #include <cuda_gl_interop.h>
 #include <stdio.h>
 
-//  Shadery GLSL (wbudowane jako stringi)
+// shadery GLSL (wbudowane jako stringi)
 static const char* VERT_SRC = R"glsl(
 #version 330 core
 layout(location = 0) in vec2 a_pos;
@@ -95,20 +95,20 @@ bool render_init(RenderState& rs, int N)
     // ustawienie stałych rysowania (rozmiar świata i kolory 4 gatunków)
     glUseProgram(rs.shader_program);
     GLint loc_world = glGetUniformLocation(rs.shader_program, "u_world_size");
-    glUniform2f(loc_world, static_cast<float>(WINDOW_W), static_cast<float>(WINDOW_H));
+    glUniform2f(loc_world, (float)WINDOW_W, (float)WINDOW_H);
 
     static const float colors[MAX_SPECIES * 3] = {
-        0.25f, 0.85f, 1.00f,  // Gatunek 0: cyjan
-        1.00f, 0.50f, 0.25f,  // Gatunek 1: pomarańcz
+        0.25f, 0.85f, 1,      // Gatunek 0: cyjan
+        1,     0.5f,  0.25f,  // Gatunek 1: pomarańcz
         0.45f, 0.95f, 0.45f,  // Gatunek 2: zieleń
-        0.90f, 0.40f, 1.00f,  // Gatunek 3: magenta
+        0.9f,  0.4f,  1,      // Gatunek 3: magenta
     };
     GLint loc_colors = glGetUniformLocation(rs.shader_program, "u_colors");
     glUniform3fv(loc_colors, MAX_SPECIES, colors);
     glUseProgram(0);
 
     // tworzenie VAO i VBO: 3 wierzchołki/ryba * 3 floaty/wierzchołek = 9 floatów/ryba
-    const size_t vbo_bytes = static_cast<size_t>(N) * 9 * sizeof(float);
+    const size_t vbo_bytes = (size_t)N * 9 * sizeof(float);
 
     glGenVertexArrays(1, &rs.vao);
     glBindVertexArray(rs.vao);
@@ -117,7 +117,7 @@ bool render_init(RenderState& rs, int N)
     glBindBuffer(GL_ARRAY_BUFFER, rs.vbo);
 
     // alokacja bufora w VRAM
-    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vbo_bytes), nullptr, GL_DYNAMIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)vbo_bytes, nullptr, GL_DYNAMIC_DRAW);
 
     // location 0: pozycja wierzchołka (vec2)
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)(0));
@@ -188,7 +188,7 @@ void render_unmap_vbo(RenderState& rs)
     } else if (rs.d_vbo_fallback && rs.h_vbo_fallback) {
         gpuErrchk(cudaMemcpy(rs.h_vbo_fallback, rs.d_vbo_fallback, rs.vbo_bytes, cudaMemcpyDeviceToHost));
         glBindBuffer(GL_ARRAY_BUFFER, rs.vbo);
-        glBufferSubData(GL_ARRAY_BUFFER, 0, static_cast<GLsizeiptr>(rs.vbo_bytes), rs.h_vbo_fallback);
+        glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)rs.vbo_bytes, rs.h_vbo_fallback);
         glBindBuffer(GL_ARRAY_BUFFER, 0);
     }
 }
@@ -197,7 +197,7 @@ void render_unmap_vbo(RenderState& rs)
 void render_draw(const RenderState& rs, int window_w, int window_h)
 {
     glViewport(0, 0, window_w, window_h);
-    glClearColor(0.04f, 0.07f, 0.13f, 1.0f);
+    glClearColor(0.04f, 0.07f, 0.13f, 1);
     glClear(GL_COLOR_BUFFER_BIT);
 
     glUseProgram(rs.shader_program);

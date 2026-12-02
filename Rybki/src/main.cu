@@ -42,14 +42,14 @@ static float clamp(float v, float lo, float hi)
 
 static void init_default_params()
 {
-    // Gatunek 0: zwarte, szybkie ławice
-    g_params[0] = {40.0f, 1.6f, 1.2f, 1.1f, 200.0f, 180.0f};
-    // Gatunek 1: duży zasięg, spokojne szerokie fale
-    g_params[1] = {70.0f, 1.3f, 1.4f, 0.9f, 140.0f, 110.0f};
-    // Gatunek 2: silna separacja, luźne grupy
-    g_params[2] = {50.0f, 2.8f, 0.8f, 0.4f, 170.0f, 160.0f};
-    // Gatunek 3: bardzo zwinne, szybkie skręty
-    g_params[3] = {35.0f, 1.5f, 1.5f, 1.4f, 240.0f, 260.0f};
+    // gatunek 0: zwarte, szybkie ławice
+    g_params[0] = {40, 1.6f, 1.2f, 1.1f, 200, 180};
+    // gatunek 1: duży zasięg, spokojne szerokie fale
+    g_params[1] = {70, 1.3f, 1.4f, 0.9f, 140, 110};
+    // gatunek 2: silna separacja, luźne grupy
+    g_params[2] = {50, 2.8f, 0.8f, 0.4f, 170, 160};
+    // gatunek 3: zwinne, szybkie skręty
+    g_params[3] = {35, 1.5f, 1.5f, 1.4f, 240, 260};
 }
 
 static void print_controls()
@@ -57,12 +57,12 @@ static void print_controls()
     printf("=== Sterowanie ===\n");
     printf("  SPACE        : Pauza / Wznowienie\n");
     printf("  1..%d         : Wybór edytowanego gatunku\n", g_num_species);
-    printf("  Q / A        : Separacja + / -\n");
-    printf("  W / S        : Wyrównanie (alignment) + / -\n");
-    printf("  E / D        : Spójność (cohesion) + / -\n");
-    printf("  R / F        : Promień widzenia + / -\n");
-    printf("  T / G        : Maks. prędkość + / -\n");
-    printf("  Y / H        : Maks. siła skrętu + / -\n");
+    printf("  Q / A        : Promień widzenia (R) + / -\n");
+    printf("  W / S        : Separacja (Sep) + / -\n");
+    printf("  E / D        : Wyrównanie (Ali) + / -\n");
+    printf("  R / F        : Spójność (Coh) + / -\n");
+    printf("  T / G        : Maks. prędkość (Spd) + / -\n");
+    printf("  Y / H        : Maks. siła skrętu (Frc) + / -\n");
     printf("  0 / BCKSPC   : Reset parametrów\n");
     printf("  ESC          : Wyjście\n");
     printf("===================\n");
@@ -102,44 +102,44 @@ static void key_callback(GLFWwindow* window, int key, int scancode, int action, 
         }
     }
 
-    // zmiany parametrów dla gatunku (akcje przytrzymania)
+    // zmiany parametrów dla gatunku (kolejność zgodna z paskiem tytułu: R, Sep, Ali, Coh, Spd, Frc)
     BoidParams& p = g_params[g_edit_species];
     switch (key) {
         case GLFW_KEY_Q:
-            p.sep_weight = clamp(p.sep_weight + 0.1f, 0.0f, 10.0f);
+            p.perception_radius = clamp(p.perception_radius + 5, 16, 150);
             break;
         case GLFW_KEY_A:
-            p.sep_weight = clamp(p.sep_weight - 0.1f, 0.0f, 10.0f);
+            p.perception_radius = clamp(p.perception_radius - 5, 16, 150);
             break;
         case GLFW_KEY_W:
-            p.ali_weight = clamp(p.ali_weight + 0.1f, 0.0f, 10.0f);
+            p.sep_weight = clamp(p.sep_weight + 0.1f, 0, 10);
             break;
         case GLFW_KEY_S:
-            p.ali_weight = clamp(p.ali_weight - 0.1f, 0.0f, 10.0f);
+            p.sep_weight = clamp(p.sep_weight - 0.1f, 0, 10);
             break;
         case GLFW_KEY_E:
-            p.coh_weight = clamp(p.coh_weight + 0.1f, 0.0f, 10.0f);
+            p.ali_weight = clamp(p.ali_weight + 0.1f, 0, 10);
             break;
         case GLFW_KEY_D:
-            p.coh_weight = clamp(p.coh_weight - 0.1f, 0.0f, 10.0f);
-            break;
-        case GLFW_KEY_T:
-            p.max_speed = clamp(p.max_speed + 15.0f, 20.0f, 600.0f);
-            break;
-        case GLFW_KEY_G:
-            p.max_speed = clamp(p.max_speed - 15.0f, 20.0f, 600.0f);
-            break;
-        case GLFW_KEY_Y:
-            p.max_force = clamp(p.max_force + 15.0f, 10.0f, 500.0f);
-            break;
-        case GLFW_KEY_H:
-            p.max_force = clamp(p.max_force - 15.0f, 10.0f, 500.0f);
+            p.ali_weight = clamp(p.ali_weight - 0.1f, 0, 10);
             break;
         case GLFW_KEY_R:
-            p.perception_radius = clamp(p.perception_radius + 5.0f, 16.0f, 150.0f);
+            p.coh_weight = clamp(p.coh_weight + 0.1f, 0, 10);
             break;
         case GLFW_KEY_F:
-            p.perception_radius = clamp(p.perception_radius - 5.0f, 16.0f, 150.0f);
+            p.coh_weight = clamp(p.coh_weight - 0.1f, 0, 10);
+            break;
+        case GLFW_KEY_T:
+            p.max_speed = clamp(p.max_speed + 15, 20, 600);
+            break;
+        case GLFW_KEY_G:
+            p.max_speed = clamp(p.max_speed - 15, 20, 600);
+            break;
+        case GLFW_KEY_Y:
+            p.max_force = clamp(p.max_force + 15, 10, 500);
+            break;
+        case GLFW_KEY_H:
+            p.max_force = clamp(p.max_force - 15, 10, 500);
             break;
         default:
             break;
@@ -225,7 +225,7 @@ int main(int argc, char* argv[])
         // pętla główna
         while (!glfwWindowShouldClose(window)) {
             double now = glfwGetTime();
-            float dt = static_cast<float>(now - prev_time);
+            float dt = (float)(now - prev_time);
             prev_time = now;
             if (dt > 0.05f) {
                 dt = 0.05f;
@@ -263,6 +263,7 @@ int main(int argc, char* argv[])
 
     // sprzątanie
     render_cleanup(rs);
+    boids_cleanup();
     gpuWarn(cudaFree(d_pos_x));
     gpuWarn(cudaFree(d_pos_y));
     gpuWarn(cudaFree(d_vel_x));
