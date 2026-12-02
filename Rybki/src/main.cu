@@ -48,7 +48,7 @@ static void init_default_params()
     g_params[1] = {70, 1.3f, 1.4f, 0.9f, 140, 110};
     // gatunek 2: silna separacja, luźne grupy
     g_params[2] = {50, 2.8f, 0.8f, 0.4f, 170, 160};
-    // gatunek 3: zwinne, szybkie skręty
+    // gatunek 3: bardzo zwinne, szybkie skręty
     g_params[3] = {35, 1.5f, 1.5f, 1.4f, 240, 260};
 }
 
