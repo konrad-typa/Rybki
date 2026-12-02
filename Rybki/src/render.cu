@@ -10,10 +10,7 @@
 #include <cuda_gl_interop.h>
 #include <stdio.h>
 
-// ============================================================
 //  Shadery GLSL (wbudowane jako stringi)
-// ============================================================
-
 static const char* VERT_SRC = R"glsl(
 #version 330 core
 layout(location = 0) in vec2 a_pos;
@@ -32,7 +29,6 @@ void main() {
     v_color = u_colors[int(a_species)];
 }
 )glsl";
-
 static const char* FRAG_SRC = R"glsl(
 #version 330 core
 in  vec3 v_color;
@@ -60,11 +56,12 @@ static GLuint compile_shader(GLenum type, const char* src)
     return shader;
 }
 
+// inicjalizacja pamięci VAO, VBO, ustawienia grafiki
 bool render_init(RenderState& rs, int N)
 {
     rs.num_boids = N;
 
-    // 1. Kompilacja i linkowanie shaderów
+    // kompilacja i linkowanie shaderów (vert i frag są tymczasowe)
     GLuint vert = compile_shader(GL_VERTEX_SHADER, VERT_SRC);
     if (!vert) {
         return false;
@@ -83,6 +80,7 @@ bool render_init(RenderState& rs, int N)
     glDeleteShader(vert);
     glDeleteShader(frag);
 
+    // sprawdzenie błędów linkowania shaderów
     GLint linked = 0;
     glGetProgramiv(rs.shader_program, GL_LINK_STATUS, &linked);
     if (!linked) {
@@ -94,22 +92,22 @@ bool render_init(RenderState& rs, int N)
         return false;
     }
 
-    // 2. Ustawienie stałych uniformów (rozmiar świata i kolory 4 gatunków)
+    // ustawienie stałych rysowania (rozmiar świata i kolory 4 gatunków)
     glUseProgram(rs.shader_program);
     GLint loc_world = glGetUniformLocation(rs.shader_program, "u_world_size");
     glUniform2f(loc_world, static_cast<float>(WINDOW_W), static_cast<float>(WINDOW_H));
 
     static const float colors[MAX_SPECIES * 3] = {
-        0.25f, 0.85f, 1.00f,  // Gatunek 0: jasny cyjan
-        1.00f, 0.50f, 0.25f,  // Gatunek 1: koralowy pomarańcz
-        0.45f, 0.95f, 0.45f,  // Gatunek 2: limonkowa zieleń
-        0.90f, 0.40f, 1.00f,  // Gatunek 3: fiolet / magenta
+        0.25f, 0.85f, 1.00f,  // Gatunek 0: cyjan
+        1.00f, 0.50f, 0.25f,  // Gatunek 1: pomarańcz
+        0.45f, 0.95f, 0.45f,  // Gatunek 2: zieleń
+        0.90f, 0.40f, 1.00f,  // Gatunek 3: magenta
     };
     GLint loc_colors = glGetUniformLocation(rs.shader_program, "u_colors");
     glUniform3fv(loc_colors, MAX_SPECIES, colors);
     glUseProgram(0);
 
-    // 3. Utworzenie VAO i VBO: 3 wierzchołki/ryba * 3 floaty/wierzchołek = 9 floatów/ryba
+    // tworzenie VAO i VBO: 3 wierzchołki/ryba * 3 floaty/wierzchołek = 9 floatów/ryba
     const size_t vbo_bytes = static_cast<size_t>(N) * 9 * sizeof(float);
 
     glGenVertexArrays(1, &rs.vao);
@@ -117,21 +115,44 @@ bool render_init(RenderState& rs, int N)
 
     glGenBuffers(1, &rs.vbo);
     glBindBuffer(GL_ARRAY_BUFFER, rs.vbo);
+
+    // alokacja bufora w VRAM
     glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vbo_bytes), nullptr, GL_DYNAMIC_DRAW);
 
-    // location 0: vec2 a_pos (offset 0)
-    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 3 * sizeof(float), reinterpret_cast<void*>(0));
+    // location 0: pozycja wierzchołka (vec2)
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)(0));
     glEnableVertexAttribArray(0);
 
-    // location 1: float a_species (offset 2 * sizeof(float))
-    glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, 3 * sizeof(float), reinterpret_cast<void*>(2 * sizeof(float)));
+    // location 1: gatunek ryby (float)
+    glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)(2 * sizeof(float)));
     glEnableVertexAttribArray(1);
 
+    // zwolnienie obiektów
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glBindVertexArray(0);
 
-    // 4. Rejestracja VBO w CUDA i wyzerowanie bufora na start
-    gpuErrchk(cudaGraphicsGLRegisterBuffer(&rs.cuda_vbo_res, rs.vbo, cudaGraphicsRegisterFlagsWriteDiscard));
+    // rejestracja VBO w CUDA (fallback dla WSL2 / iGPU)
+    const char* gl_renderer = (const char*)(glGetString(GL_RENDERER));
+    printf("OpenGL Renderer: %s\n", gl_renderer ? gl_renderer : "unknown");
+
+    rs.vbo_bytes = vbo_bytes;
+    cudaError_t interop_err =
+        cudaGraphicsGLRegisterBuffer(&rs.cuda_vbo_res, rs.vbo, cudaGraphicsRegisterFlagsWriteDiscard);
+
+    if (interop_err == cudaSuccess) {
+        rs.use_interop = true;
+        printf("Tryb VBO: CUDA-OpenGL interop (zero-copy)\n");
+    } else if (interop_err == cudaErrorOperatingSystem || interop_err == cudaErrorNotSupported) {
+        cudaGetLastError();  // czyszczenie błędu
+        rs.cuda_vbo_res = nullptr;
+        rs.use_interop = false;
+        fprintf(stderr, "Uwaga: CUDA-OpenGL interop niedostępny (%s) — komunikacja przez fallback\n",
+                cudaGetErrorString(interop_err));
+        gpuErrchk(cudaMalloc(&rs.d_vbo_fallback, vbo_bytes));
+        gpuErrchk(cudaMallocHost(&rs.h_vbo_fallback, vbo_bytes));
+    } else {
+        gpuErrchk(interop_err);
+    }
 
     float* d_vbo = render_map_vbo(rs);
     gpuErrchk(cudaMemset(d_vbo, 0, vbo_bytes));
@@ -140,28 +161,39 @@ bool render_init(RenderState& rs, int N)
     return true;
 }
 
-// Mapuje VBO do CUDA — zwraca wskaźnik do zapisu przez kernel
+// mapuje VBO do CUDA — zwraca pointer do zapisu przez kernel
 float* render_map_vbo(RenderState& rs)
 {
-    gpuErrchk(cudaGraphicsMapResources(1, &rs.cuda_vbo_res, 0));
-    rs.vbo_mapped = true;
+    if (rs.use_interop) {
+        gpuErrchk(cudaGraphicsMapResources(1, &rs.cuda_vbo_res, 0));
+        rs.vbo_mapped = true;
 
-    float* d_ptr = nullptr;
-    size_t num_bytes = 0;
-    gpuErrchk(cudaGraphicsResourceGetMappedPointer(reinterpret_cast<void**>(&d_ptr), &num_bytes, rs.cuda_vbo_res));
-    return d_ptr;
+        float* d_ptr = nullptr;
+        size_t num_bytes = 0;
+        gpuErrchk(cudaGraphicsResourceGetMappedPointer((void**)(&d_ptr), &num_bytes, rs.cuda_vbo_res));
+        return d_ptr;
+    }
+    return rs.d_vbo_fallback;
 }
 
+// zwalnia pointer do rysowania przez OpenGL
 void render_unmap_vbo(RenderState& rs)
 {
-    if (!rs.vbo_mapped || !rs.cuda_vbo_res) {
-        return;
+    if (rs.use_interop) {
+        if (!rs.vbo_mapped || !rs.cuda_vbo_res) {
+            return;
+        }
+        gpuErrchk(cudaGraphicsUnmapResources(1, &rs.cuda_vbo_res, 0));
+        rs.vbo_mapped = false;
+    } else if (rs.d_vbo_fallback && rs.h_vbo_fallback) {
+        gpuErrchk(cudaMemcpy(rs.h_vbo_fallback, rs.d_vbo_fallback, rs.vbo_bytes, cudaMemcpyDeviceToHost));
+        glBindBuffer(GL_ARRAY_BUFFER, rs.vbo);
+        glBufferSubData(GL_ARRAY_BUFFER, 0, static_cast<GLsizeiptr>(rs.vbo_bytes), rs.h_vbo_fallback);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
     }
-    gpuErrchk(cudaGraphicsUnmapResources(1, &rs.cuda_vbo_res, 0));
-    rs.vbo_mapped = false;
 }
 
-// Rysuje wszystkie ryby
+// rysowanie wszystkich ryb
 void render_draw(const RenderState& rs, int window_w, int window_h)
 {
     glViewport(0, 0, window_w, window_h);
@@ -175,6 +207,7 @@ void render_draw(const RenderState& rs, int window_w, int window_h)
     glUseProgram(0);
 }
 
+// sprzątanie
 void render_cleanup(RenderState& rs)
 {
     if (rs.cuda_vbo_res) {
@@ -184,6 +217,14 @@ void render_cleanup(RenderState& rs)
         }
         gpuWarn(cudaGraphicsUnregisterResource(rs.cuda_vbo_res));
         rs.cuda_vbo_res = nullptr;
+    }
+    if (rs.d_vbo_fallback) {
+        gpuWarn(cudaFree(rs.d_vbo_fallback));
+        rs.d_vbo_fallback = nullptr;
+    }
+    if (rs.h_vbo_fallback) {
+        gpuWarn(cudaFreeHost(rs.h_vbo_fallback));
+        rs.h_vbo_fallback = nullptr;
     }
     if (rs.vbo) {
         glDeleteBuffers(1, &rs.vbo);
@@ -197,5 +238,7 @@ void render_cleanup(RenderState& rs)
         glDeleteProgram(rs.shader_program);
         rs.shader_program = 0;
     }
+    rs.use_interop = false;
+    rs.vbo_bytes = 0;
     rs.num_boids = 0;
 }

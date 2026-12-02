@@ -10,7 +10,14 @@
 #include <stdexcept>
 #include <stdio.h>
 
-// ---- Stan globalny ----
+#ifdef _WIN32
+// wymuszenie OpenGL na dedykowanej karcie NVIDIA (bo mam też zintegrowaną)
+extern "C" {
+__declspec(dllexport) unsigned long NvOptimusEnablement = 0x00000001;
+}
+#endif
+
+// stan globalny
 static int g_N = 25000;
 static int g_num_species = MAX_SPECIES;
 static bool g_paused = false;
@@ -242,8 +249,8 @@ int main(int argc, char* argv[])
                 char title[256];
                 snprintf(title, sizeof(title),
                          "Rybki | N=%d | %.1f FPS%s | [G%d/%d] R=%.0f Sep=%.1f Ali=%.1f Coh=%.1f Spd=%.0f Frc=%.0f",
-                         g_N, fps, g_paused ? " [PAUZA]" : "", g_edit_species + 1, g_num_species,
-                         p.perception_radius, p.sep_weight, p.ali_weight, p.coh_weight, p.max_speed, p.max_force);
+                         g_N, fps, g_paused ? " [PAUZA]" : "", g_edit_species + 1, g_num_species, p.perception_radius,
+                         p.sep_weight, p.ali_weight, p.coh_weight, p.max_speed, p.max_force);
                 glfwSetWindowTitle(window, title);
                 fps_count = 0;
                 fps_timer = now;
