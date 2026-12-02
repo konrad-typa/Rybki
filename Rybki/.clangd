@@ -1,0 +1,22 @@
+CompileFlags:
+  Remove:
+    - -forward-unknown-to-host-compiler
+    - --generate-code=*
+    - -rdc=*
+    - -Xcompiler*
+    - --options-file
+    - "*.rsp"
+  Add:
+    - -I/home/konrad/gpgu/Rybki/Rybki/include
+    - -I/home/konrad/gpgu/Rybki/Rybki/dependencies/glad/include
+    - -I/home/konrad/gpgu/Rybki/Rybki/dependencies/glfw/include
+
+---
+If:
+  PathMatch: [.*\.cu, .*\.cuh]
+CompileFlags:
+  Add:
+    - -xcuda
+    - -std=c++17
+    - --cuda-host-only
+    - -nocudalib

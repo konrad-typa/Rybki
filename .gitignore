@@ -461,3 +461,6 @@ out/build/
 
 # GLFW build files
 Rybki/dependencies/glfw/build/
+
+# CMake build directory
+build/
