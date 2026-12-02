@@ -16,14 +16,6 @@ if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
     endif()
 endif()
 
-# ---- GLAD (kod źródłowy lokalnie w projekcie) ----
-add_library(glad STATIC
-    dependencies/glad/src/gl.c
-)
-target_include_directories(glad PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/dependencies/glad/include
-)
-
 # ---- GLFW (kod źródłowy lokalnie w projekcie, budowany offline) ----
 set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
@@ -43,23 +35,35 @@ endif()
 
 add_subdirectory(dependencies/glfw)
 
-# ---- OpenGL ----
+# ---- OpenGL & CUDA Toolkit ----
 find_package(OpenGL REQUIRED)
+find_package(CUDAToolkit REQUIRED)
 
 # ---- Główny program ----
+# gl.c w tym samym targecie sprawia, że generator Visual Studio tworzy również
+# sekcję <ClCompile><AdditionalIncludeDirectories> wymaganą przez IntelliSense dla plików .cu
 add_executable(rybki
     src/main.cu
     src/boids.cu
     src/render.cu
+    dependencies/glad/src/gl.c
+    include/params.h
+    include/boids.cuh
+    include/render.cuh
 )
 
 target_include_directories(rybki PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/dependencies/glad/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/dependencies/glfw/include
+    ${CUDAToolkit_INCLUDE_DIRS}
 )
 
 target_link_libraries(rybki PRIVATE
-    glad
     glfw
     OpenGL::GL
+    CUDA::cudart
     ${CMAKE_DL_LIBS}
 )
+
+set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT rybki)
