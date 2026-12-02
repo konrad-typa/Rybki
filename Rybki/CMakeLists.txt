@@ -74,4 +74,12 @@ target_link_libraries(rybki PRIVATE
     ${CMAKE_DL_LIBS}
 )
 
+if(MSVC)
+    # Thrust/CCCL w CUDA 13+ wymaga nowego preprocesora MSVC (/Zc:preprocessor)
+    target_compile_options(rybki PRIVATE
+        $<$<COMPILE_LANGUAGE:CXX>:/Zc:preprocessor>
+        $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/Zc:preprocessor>
+    )
+endif()
+
 set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT rybki)
