@@ -1,82 +1,120 @@
-# Zadanie 1.4 - Rybki
+# Zadanie 1.4 – Rybki
 
-## 1. Cel i założenia funkcjonalne
-Wizualizacja ławicy ryb 2d opierając się na klasycznym modelu Boids Craiga Reynoldsa.
-#### Założenia:
-- Każda ryba reprezentowana jako trójkąt w przestrzeni o rozdzielczości 1280x720
-- Liczba ryb N stała w trakcie działania programu
-- Sterowanie symulacją w czasie rzeczywistym
-- Obsługa 4 różnych gatunków ryb (dodatkowo)
-- Generowanie grafiki za pomocą API OpenGL
+## 1. Cel i założenia
 
-## 2. Architektura oraz podział CPU-GPU
-#### 2.1 Struktura projektu
+Wizualizacja w czasie rzeczywistym dwuwymiarowej symulacji ławicy ryb (model Boids).
+
+- Przestrzeń 2D `1280 × 720` z zawracaniem przy krawędziach.
+- Ryba reprezentowana jako strzałka (trójkąt).
+- Stała liczba ryb $N$ ustalana przy starcie.
+- Obsługa do 4 gatunków ryb o niezależnych parametrach.
+- Modyfikacja parametrów i pauza w czasie rzeczywistym.
+
+---
+
+## 2. Instrukcja użytkownika
+
+### 2.1 Wymagania i kompilacja
+
+**Wymagania:** karta NVIDIA (CUDA + OpenGL 3.3), CUDA Toolkit (`Thrust`, `cuRAND`), CMake ≥ 3.18, kompilator C++17. Biblioteki GLFW i GLAD znajdują się w `Rybki/dependencies/`.
+
+Wszystkie polecenia wykonuje się w katalogu `Rybki/`:
+
+```bash
+# Linux / WSL
+make                 # budowanie (Release); make clean usuwa build/
+
+# Windows (CMake + Visual Studio)
+cmake -B build
+cmake --build build --config Release
+```
+
+### 2.2 Uruchamianie
+
 ```text
-├── Rybki
-│   ├── dependencies
-│   │   ├── glad      # Ładowanie funkcji OpenGL
-│   │   └── glfw      # Tworzenie okna i obsługa OpenGL
-│   └── src
-│       ├── boids.cu
-│       ├── boids.cuh
-│       ├── main.cu
-│       ├── params.h
-│       ├── render.cu
-│       └── render.cuh
-└── CMakeLists.txt
+rybki [N] [species]
 ```
-#### 2.2 Podział zadań między CPU a GPU
-| **Warstwa** | **pliki** | **zadania** |
-| --- | --- | --- |
-| CPU | main.cu | Inicjalizacja okna (GLFW) i biblioteki OpenGL, parsowanie argumentów startowych (N ryb, liczba gatunków), alokacja i zwalnianie pamięci na GPU, obsługa zdarzeń klawiatury, sterowanie główną pętlą programu. |
-| GPU | boids.cu<br><br><br><br><br>render.cu | Kernel 1: inicjalizacja losowych pozycji i prędkości ryb<br>Kernel 2: równoległe wyznaczanie sąsiedztwa i sił sterujących dla wszystkich ryb, obliczenia matematyczne  ruchu oraz generowanie geometrii strzałek bezpośrednio do bufora wierzchołków.<br><br>Zarządzanie obiektami VAO i VBO, kompilacja programów cieniujących GLSL (Vertex i Fragment Shader), współdzielenie bufora z CUDA oraz rasteryzacja trójkątów na ekranie. |
-#### 2.3 Przepływ danych w pojedynczej klatce (pętla główna)
-1. **CPU** sprawdza zdarzenia wejścia i oblicza krok czasowy.
-2. Jeśli symulacja nie jest wstrzymana, **CPU** zleca zmapowanie bufora wierzchołków OpenGL do przestrzeni adresowej CUDA. 
-3. **GPU** uruchamia kernel, który aktualizuje stan wszystkich ryb i zapisuje nowe współrzędne wierzchołków bezpośrednio pod wskaźnik `d_vbo_ptr`. 
-4. W tym kernelu ryby czytają dane pozostałych, wybierają te, które są dla nich sąsiednie (w zasięgu wzroku) i korygują swój ruch zgodnie z parametrami gatunkowymi (separacja, wyrównanie, spójność). Planowana optymalizacja opisana w 4.3.
-5. **CPU** zwalnia mapowanie bufora i zleca OpenGL wyrenderowanie klatki.
+- `N` — liczba ryb (`N >= 1`, domyślnie `100000`),
+- `species` — liczba gatunków (`1..4`, domyślnie `4`).
 
-# 3. Struktury danych
-#### 3.1 SoA danych ryb
-Stan populacji przechowywany jest w pięciu tablicach w pamięci GPU o rozmiarze N:
-- `float* d_pos_x`, `float* d_pos_y` — współrzędne położenia ryb w przestrzeni 2D,
-- `float* d_vel_x`, `float* d_vel_y` — składowe wektorów prędkości ryb,
-- `int* d_species` — identyfikator gatunku każdego osobnika (wartość z przedziału `0 .. num_species - 1`).
-#### 3.2 Struktura dla gatunków
-Parametry sterujące zachowaniem gatunku zgrupowane w jedną strukturę
-```C++
-struct BoidParams {
-    float perception_radius; // promień wzroku ryby
-    float sep_weight;        // waga siły separacji
-    float ali_weight;        // waga siły wyrównania kierunku
-    float coh_weight;        // waga siły spójności
-    float max_speed;         // maksymalna prędkość poruszania się
-    float max_force;         // maksymalna siła skrętu
-};
+Po starcie konsola wypisuje listę sterowania oraz wykryty tryb VBO: **interop (zero-copy)** albo **fallback** (gdy środowisko nie wspiera CUDA–OpenGL interop, np. WSL).
+
+### 2.3 Sterowanie
+
+| Klawisz | Działanie | Krok | Zakres |
+| :--- | :--- | :---: | :---: |
+| `SPACE` | Pauza / wznowienie | — | — |
+| `1`..`4` | Wybór edytowanego gatunku | — | `1 .. species` |
+| `Q` / `A` | Promień widzenia (`R`) + / − | ±5 px | `16 .. 150` |
+| `W` / `S` | Separacja (`Sep`) + / − | ±0,1 | `0 .. 10` |
+| `E` / `D` | Wyrównanie (`Ali`) + / − | ±0,1 | `0 .. 10` |
+| `R` / `F` | Spójność (`Coh`) + / − | ±0,1 | `0 .. 10` |
+| `T` / `G` | Maks. prędkość (`Spd`) + / − | ±15 | `20 .. 600` |
+| `Y` / `H` | Maks. siła skrętu (`Frc`) + / − | ±15 | `10 .. 500` |
+| `0` / `Backspace` | Reset parametrów | — | — |
+| `ESC` | Wyjście | — | — |
+
+### 2.4 Pasek tytułu i domyślne gatunki
+
+Pasek tytułu (odświeżany co 0,25 s) pokazuje liczbę ryb, FPS, wybrany gatunek i jego parametry:
+```text
+Rybki | N=100000 | 195.7 FPS | [G1/4] R=40 Sep=1.6 Ali=1.2 Coh=1.1 Spd=200 Frc=180
 ```
-#### 3.3 Dane geometryczne (VBO z OpenGL - *Vertex Buffer Object*)
-Dane fizyczne oddzielone od geometrii renderowania. VBO przechowuje wyłącznie dane potrzebne shaderom:
-- Ryba = trójkąt = 3 wierzchołki.  Jeden wierzchołek opisują 3 liczby typu float: 
-	pozycja `(a_pos.x, a_pos.y)`
-	identyfikator gatunku `a_species`
-- Łącznie na jednego osobnika przypada $3 \times 3 = 9$ wartości float, więc cały bufor VBO ma rozmiar $9 \cdot N \cdot \text{sizeof(float)}$. Konfigurację odczytu VBO przechowuje VAO (*Vertex Array Object*).
 
-# 4. Operacje na karcie graficznej
-#### 4.1 Podział na bloki/ wątki
-- 1 wątek = 1 ryba
-- Rozmiar bloku: 256
-- Liczba bloków: ⌈N / 256⌉
-#### 4.2 Podział pamięci
-- **Pamięć globalna:** Tablice stanu (`d_pos_x`, `d_pos_y`, `d_vel_x`, `d_vel_y`, `d_species`), stan generatorów liczb losowych `curandState` oraz współdzielony bufor wierzchołków VBO.
--  **Pamięć stała:** Tablica parametrów wszystkich gatunków - niewielka, w dedykowanej pamięci podręcznej SM.
-- **Rejestry wątków:** Lokalna pozycja i prędkość rozpatrywanej ryby, wektory sił oraz licznik sąsiadów.
-#### 4.3 Optymalizacja sąsiedztwa 
-Planowany podział mapy na siatkę kwadratów o dł. krawędzi równej promieniowi widzenia ryby.
-- Przed krokiem, każda ryba otrzymuje numer kwadratu w którym się znajduje, następnie tablice osobników są sortowane według tego numeru (`thrust::sort_by_key`).
-- Ryba wówczas nie musi szukać swoich sąsiadów wśród wszystkich osobników - patrzy jedynie na swój kwadrat i te dookoła.
-- Realizacja poprzez 2 nowe kernele:
-	- Kernel 1: oblicza nr kwadratu, w którym znajduje się ryba dla każdego osobnika
-	- Kernel 2: gdy ryby będą posortowane ze względu na nr kwadrat, patrzy od którego do którego indeksu ryb jest który kwadrat i zapisuje ich granice
-#### 4.4 Współdzielenie pamięci przez CUDA i OpenGL
-Bufor wierzchołków OpenGL (VBO) jest rejestrowany w środowisku CUDA podczas inicjalizacji programu (`render_init`). Dzięki temu obliczenia fizyki (CUDA) oraz renderowanie grafiki (OpenGL) operują na tym samym obszarze pamięci, co eliminuje kopiowanie danych między GPU a RAM procesora.
+| Gatunek | Kolor | Charakterystyka | `R` | `Sep` | `Ali` | `Coh` | `Spd` | `Frc` |
+| :---: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **G1** | Cyjan | Zwarte, szybkie ławice | 40 | 1,6 | 1,2 | 1,1 | 200 | 180 |
+| **G2** | Pomarańczowy | Duży zasięg, szerokie fale | 70 | 1,3 | 1,4 | 0,9 | 140 | 110 |
+| **G3** | Zielony | Silna separacja, luźne grupy | 50 | 2,8 | 0,8 | 0,4 | 170 | 160 |
+| **G4** | Magenta | Zwinne, szybkie skręty | 35 | 1,5 | 1,5 | 1,4 | 240 | 260 |
+
+---
+
+## 3. Architektura
+
+### 3.1 Struktura projektu
+
+```text
+Rybki/
+├── CMakeLists.txt
+├── Makefile
+├── dependencies/
+│   ├── glad/                   # Loader OpenGL 3.3 Core
+│   └── glfw/                   # Okno, kontekst OpenGL, klawiatura
+├── include/
+│   ├── params.h                # Stałe okna, struktura BoidParams
+│   ├── boids.cuh               # Interfejs symulacji
+│   ├── render.cuh              # Interfejs renderera
+│   └── cuda_utils.cuh          # Makra obsługi błędów CUDA
+└── src/
+    ├── main.cu                 # Punkt wejścia, pętla główna, FPS
+    ├── boids.cu                # Logika symulacji GPU (siatka + Boids)
+    └── render.cu               # Shadery, VAO/VBO, interop / fallback
+```
+
+---
+
+## 4. Pomiary wydajności
+
+**Środowisko:** NVIDIA GeForce RTX 5060 (8 GB VRAM), okno `1280 × 720`, 4 gatunki (ustawienia domyślne).  
+**Warianty:** algorytm naiwny $O(N^2)$ vs finalna **siatka 3×3**; **Win** = CUDA–OpenGL interop (*zero-copy*), **WSL** = tryb *fallback* (kopiowanie VBO GPU → CPU → OpenGL).
+
+| $N$ | Naiwna (Win) | Naiwna (WSL) | Siatka (Win) | Siatka (WSL) | Siatka vs Naiwna (Win) | Interop vs Fallback (Siatka) |
+| ---: | ---: | ---: | ---: | ---: | :---: | :---: |
+| 50 000 | 75,0 FPS | 60,5 FPS | — | — | — | — |
+| 60 000 | 55,0 FPS | 48,6 FPS | — | — | — | — |
+| 70 000 | 41,0 FPS | 38,2 FPS | — | — | — | — |
+| 80 000 | 33,9 FPS | 29,0 FPS | — | — | — | — |
+| 85 000 | 31,0 FPS | 27,9 FPS | **248,3 FPS** | 110,5 FPS | 8,0× (+701%) | +125% |
+| 90 000 | 28,1 FPS | 24,6 FPS | **240,6 FPS** | 119,9 FPS | 8,6× (+756%) | +101% |
+| 100 000 | 23,8 FPS | 20,8 FPS | **195,7 FPS** | 108,7 FPS | 8,2× (+722%) | +80% |
+| 200 000 | 6,7 FPS | 6,4 FPS | **62,5 FPS** | 46,6 FPS | 9,3× (+833%) | +34% |
+| 250 000 | — | — | **38,9 FPS** | 32,4 FPS | — | +20% |
+| 300 000 | — | — | **31,6 FPS** | 26,7 FPS | — | +18% |
+| 500 000 | — | — | **14,7 FPS** | 13,9 FPS | — | +6% |
+
+### Wnioski
+
+- Siatka przyspieszyła symulację o ~753%, podnosząc próg  30 FPS z ok. 85 tys. do 300 tys. ryb na Windows (i 250 tys. na WSL).
+- Tryb interop (zero-copy) eliminuje kopiowanie VBO przez RAM (oszczędność ok. 4–6 ms/klatkę). Po optymalizacji siatką daje to +80% do +125% FPS dla 85–100 tys. ryb. Jednak przy 500 tys. ponownie dominuje koszt fizyki, więc przewaga maleje do +6%.
+- Obserwacja: przy 300–500 tys. ryb, gdy duże grupy zbijają się w bardzo gęste skupiska w kilku komórkach, obserwuje się chwilowe spadki FPS o ~50%.
