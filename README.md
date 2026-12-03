@@ -1,5 +1,7 @@
 # Zadanie 1.4 – Rybki
 
+Konrad Typa
+
 ## 1. Cel i założenia
 
 Wizualizacja w czasie rzeczywistym dwuwymiarowej symulacji ławicy ryb (model Boids).
@@ -72,8 +74,6 @@ Rybki | N=100000 | 195.7 FPS | [G1/4] R=40 Sep=1.6 Ali=1.2 Coh=1.1 Spd=200 Frc=1
 
 ## 3. Architektura
 
-### 3.1 Struktura projektu
-
 ```text
 Rybki/
 ├── CMakeLists.txt
@@ -92,6 +92,9 @@ Rybki/
     └── render.cu               # Shadery, VAO/VBO, interop / fallback
 ```
 
+- **Siatka 3×3 (`boids.cu`):** w każdej klatce ryby są przydzielane do komórek siatki, sortowane na GPU (`thrust::sort_by_key`) i układane w pamięci SoA, dzięki czemu fizyka przeszukuje tylko 9 sąsiednich komórek zamiast wszystkich $N$ osobników.
+- **Zapis do VBO (`render.cu`):** domyślnie CUDA zapisuje trójkąty bezpośrednio do bufora OpenGL (*interop / zero-copy*); przy braku wsparcia (np. WSL) uruchamia się tryb *fallback* kopiujący VBO przez RAM hosta.
+
 ---
 
 ## 4. Pomiary wydajności
@@ -99,22 +102,22 @@ Rybki/
 **Środowisko:** NVIDIA GeForce RTX 5060 (8 GB VRAM), okno `1280 × 720`, 4 gatunki (ustawienia domyślne).  
 **Warianty:** algorytm naiwny $O(N^2)$ vs finalna **siatka 3×3**; **Win** = CUDA–OpenGL interop (*zero-copy*), **WSL** = tryb *fallback* (kopiowanie VBO GPU → CPU → OpenGL).
 
-| $N$ | Naiwna (Win) | Naiwna (WSL) | Siatka (Win) | Siatka (WSL) | Siatka vs Naiwna (Win) | Interop vs Fallback (Siatka) |
+| $N$ | Naiwna Win [FPS] | Naiwna WSL [FPS] | Siatka Win [FPS] | Siatka WSL [FPS] | Siatka vs Naiwna (Win) | Interop vs Fallback (Siatka) |
 | ---: | ---: | ---: | ---: | ---: | :---: | :---: |
-| 50 000 | 75,0 FPS | 60,5 FPS | — | — | — | — |
-| 60 000 | 55,0 FPS | 48,6 FPS | — | — | — | — |
-| 70 000 | 41,0 FPS | 38,2 FPS | — | — | — | — |
-| 80 000 | 33,9 FPS | 29,0 FPS | — | — | — | — |
-| 85 000 | 31,0 FPS | 27,9 FPS | **248,3 FPS** | 110,5 FPS | 8,0× (+701%) | +125% |
-| 90 000 | 28,1 FPS | 24,6 FPS | **240,6 FPS** | 119,9 FPS | 8,6× (+756%) | +101% |
-| 100 000 | 23,8 FPS | 20,8 FPS | **195,7 FPS** | 108,7 FPS | 8,2× (+722%) | +80% |
-| 200 000 | 6,7 FPS | 6,4 FPS | **62,5 FPS** | 46,6 FPS | 9,3× (+833%) | +34% |
-| 250 000 | — | — | **38,9 FPS** | 32,4 FPS | — | +20% |
-| 300 000 | — | — | **31,6 FPS** | 26,7 FPS | — | +18% |
-| 500 000 | — | — | **14,7 FPS** | 13,9 FPS | — | +6% |
+| 50k | 75,0 | 60,5 | — | — | — | — |
+| 60k | 55,0 | 48,6 | — | — | — | — |
+| 70k | 41,0 | 38,2 | — | — | — | — |
+| 80k | 33,9 | 29,0 | — | — | — | — |
+| 85k | 31,0 | 27,9 | **248,3** | 110,5 | 8,0× (+701%) | +125% |
+| 90k | 28,1 | 24,6 | **240,6** | 119,9 | 8,6× (+756%) | +101% |
+| 100k | 23,8 | 20,8 | **195,7** | 108,7 | 8,2× (+722%) | +80% |
+| 200k | 6,7 | 6,4 | **62,5** | 46,6 | 9,3× (+833%) | +34% |
+| 250k | — | — | **38,9** | 32,4 | — | +20% |
+| 300k | — | — | **31,6** | 26,7 | — | +18% |
+| 500k | — | — | **14,7** | 13,9 | — | +6% |
 
 ### Wnioski
 
-- Siatka przyspieszyła symulację o ~753%, podnosząc próg  30 FPS z ok. 85 tys. do 300 tys. ryb na Windows (i 250 tys. na WSL).
+- Siatka 3×3 przyspieszyła symulację średnio o ~753% na Windows (od +701% do +833%), podnosząc próg 30 FPS z ok. 85 tys. do 300 tys. ryb na Windows (i 250 tys. na WSL).
 - Tryb interop (zero-copy) eliminuje kopiowanie VBO przez RAM (oszczędność ok. 4–6 ms/klatkę). Po optymalizacji siatką daje to +80% do +125% FPS dla 85–100 tys. ryb. Jednak przy 500 tys. ponownie dominuje koszt fizyki, więc przewaga maleje do +6%.
 - Obserwacja: przy 300–500 tys. ryb, gdy duże grupy zbijają się w bardzo gęste skupiska w kilku komórkach, obserwuje się chwilowe spadki FPS o ~50%.

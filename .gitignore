@@ -464,3 +464,7 @@ Rybki/dependencies/glfw/build/
 
 # CMake build directory
 build/
+
+# macOS
+.DS_Store
+**/.DS_Store
