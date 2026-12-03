@@ -21,18 +21,18 @@ static constexpr int MAX_CELLS = MAX_GRID_W * MAX_GRID_H;
 // stałe na GPU — parametry boida per-gatunek
 __constant__ BoidParams d_params[MAX_SPECIES];
 
-// bufory pomocnicze dla siatki sąsiedztwa (Uniform Grid) i posortowanego SoA
+// bufory pomocnicze dla siatki sąsiedztwa i posortowanego SoA
 static float* d_sorted_pos_x = nullptr;
 static float* d_sorted_pos_y = nullptr;
 static float* d_sorted_vel_x = nullptr;
 static float* d_sorted_vel_y = nullptr;
 static int* d_sorted_species = nullptr;
-static int* d_grid_hash = nullptr;
-static int* d_grid_index = nullptr;
-static int* d_cell_start = nullptr;
-static int* d_cell_end = nullptr;
+static int* d_grid_hash = nullptr;   // hash[i] = nr komórki, w której jest ryba z index[i]
+static int* d_grid_index = nullptr;  // index[i] = oryginalny idx ryby na posortownej pozycji i
+static int* d_cell_start = nullptr;  // start[cell] = indeks ryby, która zaczyna cell-tą komórkę
+static int* d_cell_end = nullptr;    // end[cell] = indeks za ostatnia rybą w cell-tej komórce
 
-// ogranicza długość wektora 2D do max_len
+// ogranicza długość wektora do max_len
 __device__ inline void limit_vec(float& x, float& y, float max_len)
 {
     float len2 = x * x + y * y;
@@ -99,6 +99,7 @@ __device__ inline void write_boid_triangle(float* vbo, int idx, float px, float 
     vbo[base + 8] = s;
 }
 
+// inicjalizacja parametrów rybom
 __global__ void boids_init_kernel(float* d_pos_x, float* d_pos_y, float* d_vel_x, float* d_vel_y, int* d_species, int N,
                                   int num_species, unsigned long long seed)
 {
@@ -124,7 +125,7 @@ __global__ void boids_init_kernel(float* d_pos_x, float* d_pos_y, float* d_vel_x
     d_species[i] = i % num_species;
 }
 
-// Kernel 1 (siatka): oblicza numer komórki siatki dla każdej ryby
+// kernel obliczający numer komórki siatki dla każdej ryby
 __global__ void calc_hash_kernel(const float* __restrict__ pos_x, const float* __restrict__ pos_y,
                                  int* __restrict__ grid_hash, int* __restrict__ grid_index, int N, float inv_cell_size,
                                  int grid_w, int grid_h)
@@ -136,16 +137,20 @@ __global__ void calc_hash_kernel(const float* __restrict__ pos_x, const float* _
 
     int cx = (int)(pos_x[i] * inv_cell_size);
     int cy = (int)(pos_y[i] * inv_cell_size);
-    if (cx < 0) cx = 0;
-    if (cx >= grid_w) cx = grid_w - 1;
-    if (cy < 0) cy = 0;
-    if (cy >= grid_h) cy = grid_h - 1;
+    if (cx < 0)
+        cx = 0;
+    if (cx >= grid_w)
+        cx = grid_w - 1;
+    if (cy < 0)
+        cy = 0;
+    if (cy >= grid_h)
+        cy = grid_h - 1;
 
     grid_hash[i] = cy * grid_w + cx;
     grid_index[i] = i;
 }
 
-// Kernel 2 (siatka): porządkuje SoA wg posortowanych indeksów i wyznacza granice [start, end) komórek
+// kernel porządkujący SoA wg posortowanych indeksów i wyznaczający granice [start, end) komórek
 __global__ void reorder_and_find_bounds_kernel(const int* __restrict__ grid_hash, const int* __restrict__ grid_index,
                                                int* __restrict__ cell_start, int* __restrict__ cell_end,
                                                const float* __restrict__ pos_x, const float* __restrict__ pos_y,
@@ -157,12 +162,13 @@ __global__ void reorder_and_find_bounds_kernel(const int* __restrict__ grid_hash
 {
     __shared__ int sh_hash[BLOCK_SIZE + 1];
 
+    // zapisanie nr komórek do współdzielonej tablicy
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     int hash = 0;
     if (i < N) {
         hash = grid_hash[i];
         sh_hash[threadIdx.x + 1] = hash;
-        if (i > 0 && threadIdx.x == 0) {
+        if (i > 0 && threadIdx.x == 0) {  // pierwsza komórka shared = ostatni wpis z poprzedniego bloku
             sh_hash[0] = grid_hash[i - 1];
         }
     }
@@ -172,6 +178,7 @@ __global__ void reorder_and_find_bounds_kernel(const int* __restrict__ grid_hash
         return;
     }
 
+    // znalezienie początków i końców komórek
     if (i == 0 || hash != sh_hash[threadIdx.x]) {
         cell_start[hash] = i;
         if (i > 0) {
@@ -182,6 +189,7 @@ __global__ void reorder_and_find_bounds_kernel(const int* __restrict__ grid_hash
         cell_end[hash] = N;
     }
 
+    // ustawienie SoA ryb zgodnie z d_grid_index
     int orig = grid_index[i];
     sorted_pos_x[i] = pos_x[orig];
     sorted_pos_y[i] = pos_y[orig];
@@ -190,7 +198,7 @@ __global__ void reorder_and_find_bounds_kernel(const int* __restrict__ grid_hash
     sorted_species[i] = species[orig];
 }
 
-// Kernel 3: krok Boids z przeszukiwaniem tylko 3x3 sąsiednich komórek siatki
+// kernel liczący krok z przeszukiwaniem 3x3 sąsiednich komórek siatki
 __global__ void boids_step_grid_kernel(const float* __restrict__ pos_x, const float* __restrict__ pos_y,
                                        const float* __restrict__ vel_x, const float* __restrict__ vel_y,
                                        const int* __restrict__ species, const int* __restrict__ cell_start,
@@ -217,24 +225,32 @@ __global__ void boids_step_grid_kernel(const float* __restrict__ pos_x, const fl
     float sep_r = r * 0.45f;  // obszar separacji
     float sep_r2 = sep_r * sep_r;
 
+    // obliczenie komórki w której jest ryba
     int cx = (int)(px * inv_cell_size);
     int cy = (int)(py * inv_cell_size);
-    if (cx < 0) cx = 0;
-    if (cx >= grid_w) cx = grid_w - 1;
-    if (cy < 0) cy = 0;
-    if (cy >= grid_h) cy = grid_h - 1;
+    if (cx < 0)
+        cx = 0;
+    if (cx >= grid_w)
+        cx = grid_w - 1;
+    if (cy < 0)
+        cy = 0;
+    if (cy >= grid_h)
+        cy = grid_h - 1;
 
+    // granice komórek sąsiadów
     int min_nx = (cx > 0) ? (cx - 1) : 0;
     int max_nx = (cx < grid_w - 1) ? (cx + 1) : (grid_w - 1);
     int min_ny = (cy > 0) ? (cy - 1) : 0;
     int max_ny = (cy < grid_h - 1) ? (cy + 1) : (grid_h - 1);
 
-    float sep_x = 0, sep_y = 0;
-    float ali_x = 0, ali_y = 0;
-    float coh_x = 0, coh_y = 0;
-    int sep_cnt = 0;
-    int flock_cnt = 0;
+    // akumulatory fizyki modelu boids
+    float sep_x = 0, sep_y = 0;  // suma wektorów odpychających ryb w strefie separacji
+    float ali_x = 0, ali_y = 0;  // suma wektorów prędkości sąsiadów
+    float coh_x = 0, coh_y = 0;  // suma pozycji sąsiadów
+    int sep_cnt = 0;             // licznik ryb w strefie separacji
+    int flock_cnt = 0;           // liczba sąsiadów tego samego gatunku
 
+    // pętla po sąiednich komórkach
     for (int ny = min_ny; ny <= max_ny; ++ny) {
         int row_offset = ny * grid_w;
         for (int nx = min_nx; nx <= max_nx; ++nx) {
@@ -245,11 +261,13 @@ __global__ void boids_step_grid_kernel(const float* __restrict__ pos_x, const fl
             }
             int end = cell_end[cell];
 
+            // pętla po rybach w komórce cell: [start, end)
             for (int j = start; j < end; ++j) {
                 if (j == i) {
                     continue;
                 }
 
+                // odległość do sąsiada
                 float ox = pos_x[j];
                 float oy = pos_y[j];
                 float dx = px - ox;
@@ -264,7 +282,7 @@ __global__ void boids_step_grid_kernel(const float* __restrict__ pos_x, const fl
 
                 // separacja: międzygatunkowo
                 if (dist2 < sep_r2) {
-                    float w = (other_sp == sp) ? 1.0f : 1.3f;
+                    float w = (other_sp == sp) ? 1 : 1.3f;  // większe unikanie innych gatunków
                     float inv_d2 = w / dist2;
                     sep_x += dx * inv_d2;
                     sep_y += dy * inv_d2;
@@ -283,18 +301,19 @@ __global__ void boids_step_grid_kernel(const float* __restrict__ pos_x, const fl
         }
     }
 
-    float ax = 0;
-    float ay = 0;
-    float fx = 0, fy = 0;
+    float ax = 0, ay = 0;  // wypadkowe przyśpieszenie
+    float fx = 0, fy = 0;  // wektor siły sterującej
 
+    // uwzględnienie separacji w nowym ruchu ryby
     if (sep_cnt > 0 && p.sep_weight > 0) {
         steer_towards(sep_x, sep_y, vx, vy, p.max_speed, p.max_force, fx, fy);
         ax += fx * p.sep_weight;
         ay += fy * p.sep_weight;
     }
 
+    // uwzględnienie wyrównania i spójności w nowym ruchu ryby
     if (flock_cnt > 0) {
-        float inv_cnt = 1.0f / (float)flock_cnt;
+        float inv_cnt = 1 / (float)flock_cnt;
 
         if (p.ali_weight > 0) {
             steer_towards(ali_x * inv_cnt, ali_y * inv_cnt, vx, vy, p.max_speed, p.max_force, fx, fy);
@@ -325,10 +344,9 @@ __global__ void boids_step_grid_kernel(const float* __restrict__ pos_x, const fl
         ay -= turn * (1 - ((float)WINDOW_H - py) / margin);
     }
 
-    // Integracja prędkości z ograniczeniem [min_speed, max_speed]
+    // integracja prędkości z krokiem czasowym i ograniczeniami min_speed, max_speed
     vx += ax * dt;
     vy += ay * dt;
-
     float speed2 = vx * vx + vy * vy;
     float min_speed = p.max_speed * 0.35f;
     if (speed2 > p.max_speed * p.max_speed) {
@@ -341,10 +359,11 @@ __global__ void boids_step_grid_kernel(const float* __restrict__ pos_x, const fl
         vy *= scale;
     }
 
-    // bezpiecznik granic okna
+    // aktualizacja pozycji
     px += vx * dt;
     py += vy * dt;
 
+    // bezpiecznik granic okna
     constexpr float pad = 4;
     if (px < pad) {
         px = pad;
@@ -361,6 +380,7 @@ __global__ void boids_step_grid_kernel(const float* __restrict__ pos_x, const fl
         vy = -fabsf(vy);
     }
 
+    // zapisanie nowego stanu ryby
     out_pos_x[i] = px;
     out_pos_y[i] = py;
     out_vel_x[i] = vx;
@@ -371,6 +391,7 @@ __global__ void boids_step_grid_kernel(const float* __restrict__ pos_x, const fl
     write_boid_triangle(vbo_ptr, i, px, py, vx, vy, sp);
 }
 
+// alokacja pamięci buforów obliczeniowych
 void boids_init(float* d_pos_x, float* d_pos_y, float* d_vel_x, float* d_vel_y, int* d_species, int N, int num_species)
 {
     boids_cleanup();
@@ -396,49 +417,48 @@ void boids_init(float* d_pos_x, float* d_pos_y, float* d_vel_x, float* d_vel_y, 
     gpuErrchk(cudaPeekAtLastError());
 }
 
+// krok czasowy programu
 void boids_step(float* d_pos_x, float* d_pos_y, float* d_vel_x, float* d_vel_y, int* d_species, int N, int num_species,
                 const BoidParams* params, float dt, float* d_vbo_ptr)
 {
     gpuErrchk(cudaMemcpyToSymbol(d_params, params, MAX_SPECIES * sizeof(BoidParams)));
 
-    // Rozmiar komórki = maksymalny promień widzenia spośród aktywnych gatunków
+    // rozmiar komórki = maksymalny promień widzenia spośród aktywnych gatunków
     float cell_size = MIN_CELL_SIZE;
     for (int s = 0; s < num_species; ++s) {
         if (params[s].perception_radius > cell_size) {
             cell_size = params[s].perception_radius;
         }
     }
-    float inv_cell_size = 1.0f / cell_size;
+    float inv_cell_size = 1 / cell_size;  // odwrotność, aby uzywać (wydajniejszego) mnozenia zamiast dzielenia
     int grid_w = (int)ceilf((float)WINDOW_W * inv_cell_size);
     int grid_h = (int)ceilf((float)WINDOW_H * inv_cell_size);
     int num_cells = grid_w * grid_h;
 
     int blocks = (N + BLOCK_SIZE - 1) / BLOCK_SIZE;
 
-    // 1. Przypisanie każdej ryby do komórki siatki
+    // 1. przypisanie każdej ryby do komórki siatki
     calc_hash_kernel<<<blocks, BLOCK_SIZE>>>(d_pos_x, d_pos_y, d_grid_hash, d_grid_index, N, inv_cell_size, grid_w,
                                              grid_h);
     gpuErrchk(cudaPeekAtLastError());
 
-    // 2. Sortowanie ryb wg numeru komórki (Thrust na GPU)
+    // 2. sortowanie ryb wg numeru komórki
     thrust::device_ptr<int> keys(d_grid_hash);
     thrust::device_ptr<int> vals(d_grid_index);
     thrust::sort_by_key(thrust::device, keys, keys + N, vals);
     gpuErrchk(cudaPeekAtLastError());
 
-    // 3. Wyzerowanie granic komórek (-1 = pusta komórka) i przestawienie SoA
+    // 3. wyzerowanie granic komórek (-1 = pusta komórka) i przestawienie obliczeniowych SoA
     gpuErrchk(cudaMemset(d_cell_start, 0xFF, (size_t)num_cells * sizeof(int)));
-    reorder_and_find_bounds_kernel<<<blocks, BLOCK_SIZE>>>(d_grid_hash, d_grid_index, d_cell_start, d_cell_end, d_pos_x,
-                                                           d_pos_y, d_vel_x, d_vel_y, d_species, d_sorted_pos_x,
-                                                           d_sorted_pos_y, d_sorted_vel_x, d_sorted_vel_y,
-                                                           d_sorted_species, N);
+    reorder_and_find_bounds_kernel<<<blocks, BLOCK_SIZE>>>(
+        d_grid_hash, d_grid_index, d_cell_start, d_cell_end, d_pos_x, d_pos_y, d_vel_x, d_vel_y, d_species,
+        d_sorted_pos_x, d_sorted_pos_y, d_sorted_vel_x, d_sorted_vel_y, d_sorted_species, N);
     gpuErrchk(cudaPeekAtLastError());
 
-    // 4. Fizyka Boids na siatce 3x3 + zapis wyniku bezpośrednio do tablic głównych i VBO
-    boids_step_grid_kernel<<<blocks, BLOCK_SIZE>>>(d_sorted_pos_x, d_sorted_pos_y, d_sorted_vel_x, d_sorted_vel_y,
-                                                   d_sorted_species, d_cell_start, d_cell_end, d_pos_x, d_pos_y,
-                                                   d_vel_x, d_vel_y, d_species, N, inv_cell_size, grid_w, grid_h, dt,
-                                                   d_vbo_ptr);
+    // 4. fizyka boids na siatce 3x3 i zapis wyniku bezpośrednio do tablic głównych i VBO
+    boids_step_grid_kernel<<<blocks, BLOCK_SIZE>>>(
+        d_sorted_pos_x, d_sorted_pos_y, d_sorted_vel_x, d_sorted_vel_y, d_sorted_species, d_cell_start, d_cell_end,
+        d_pos_x, d_pos_y, d_vel_x, d_vel_y, d_species, N, inv_cell_size, grid_w, grid_h, dt, d_vbo_ptr);
     gpuErrchk(cudaPeekAtLastError());
 }
 

@@ -16,13 +16,13 @@ if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
     endif()
 endif()
 
-# ---- GLFW (kod źródłowy lokalnie w projekcie, budowany offline) ----
+# ---- GLFW ----
 set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
 if(UNIX AND NOT APPLE)
-    # X11 działa zarówno na X11, jak i przez XWayland, i nie wymaga pakietów wayland-protocols
+    # X11 działa zarówno na X11, jak i przez XWayland
     set(GLFW_BUILD_WAYLAND OFF CACHE BOOL "" FORCE)
 endif()
 
@@ -40,8 +40,6 @@ find_package(OpenGL REQUIRED)
 find_package(CUDAToolkit REQUIRED)
 
 # ---- Główny program ----
-# gl.c w tym samym targecie sprawia, że generator Visual Studio tworzy również
-# sekcję <ClCompile><AdditionalIncludeDirectories> wymaganą przez IntelliSense dla plików .cu
 add_executable(rybki
     src/main.cu
     src/boids.cu
@@ -75,7 +73,7 @@ target_link_libraries(rybki PRIVATE
 )
 
 if(MSVC)
-    # Thrust/CCCL w CUDA 13+ wymaga nowego preprocesora MSVC (/Zc:preprocessor)
+    # Wymagania dla Thrust
     target_compile_options(rybki PRIVATE
         $<$<COMPILE_LANGUAGE:CXX>:/Zc:preprocessor>
         $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/Zc:preprocessor>

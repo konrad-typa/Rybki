@@ -131,7 +131,7 @@ bool render_init(RenderState& rs, int N)
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glBindVertexArray(0);
 
-    // rejestracja VBO w CUDA (fallback dla WSL2 / iGPU)
+    // rejestracja VBO w CUDA (fallback gdy nie mozna pisać bezpośrednio do tego obszaru pamięci)
     const char* gl_renderer = (const char*)(glGetString(GL_RENDERER));
     printf("OpenGL Renderer: %s\n", gl_renderer ? gl_renderer : "unknown");
 
@@ -179,13 +179,13 @@ float* render_map_vbo(RenderState& rs)
 // zwalnia pointer do rysowania przez OpenGL
 void render_unmap_vbo(RenderState& rs)
 {
-    if (rs.use_interop) {
+    if (rs.use_interop) {  // odblokowanie bufora dla OpenGL
         if (!rs.vbo_mapped || !rs.cuda_vbo_res) {
             return;
         }
         gpuErrchk(cudaGraphicsUnmapResources(1, &rs.cuda_vbo_res, 0));
         rs.vbo_mapped = false;
-    } else if (rs.d_vbo_fallback && rs.h_vbo_fallback) {
+    } else if (rs.d_vbo_fallback && rs.h_vbo_fallback) {  // kopiowanie GPU -> CPU -> bufor OpenGl
         gpuErrchk(cudaMemcpy(rs.h_vbo_fallback, rs.d_vbo_fallback, rs.vbo_bytes, cudaMemcpyDeviceToHost));
         glBindBuffer(GL_ARRAY_BUFFER, rs.vbo);
         glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)rs.vbo_bytes, rs.h_vbo_fallback);

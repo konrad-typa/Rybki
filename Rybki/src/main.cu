@@ -231,12 +231,14 @@ int main(int argc, char* argv[])
                 dt = 0.05f;
             }
 
+            // obliczenia na GPU
             if (!g_paused) {
                 float* vbo_ptr = render_map_vbo(rs);
                 boids_step(d_pos_x, d_pos_y, d_vel_x, d_vel_y, d_species, g_N, g_num_species, g_params, dt, vbo_ptr);
                 render_unmap_vbo(rs);
             }
 
+            // rysowanie, zbieranie danych do obsługi okna
             render_draw(rs, WINDOW_W, WINDOW_H);
             glfwSwapBuffers(window);
             glfwPollEvents();
