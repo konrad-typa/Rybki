@@ -18,7 +18,7 @@ __declspec(dllexport) unsigned long NvOptimusEnablement = 0x00000001;
 #endif
 
 // stan globalny
-static int g_N = 100000;
+static int g_N = 50000;
 static int g_num_species = MAX_SPECIES;
 static bool g_paused = false;
 static int g_edit_species = 0;
